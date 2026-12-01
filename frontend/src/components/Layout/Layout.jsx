@@ -131,7 +131,7 @@ export default function Layout({ children }) {
           </div>
           <button
             onClick={salir}
-            className="flex items-center gap-1.5 w-full text-left text-xs text-white/60 hover:text-white transition"
+            className="flex items-center gap-1.5 w-full text-left text-xs text-white/60 hover:text-white transition py-2 -my-2"
           >
             <LogOut size={13} /> Cerrar sesión
           </button>

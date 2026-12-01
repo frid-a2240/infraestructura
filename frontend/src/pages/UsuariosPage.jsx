@@ -115,12 +115,12 @@ export default function UsuariosPage() {
         </div>
 
         {tab === 'isp' && (
-          <label className="flex items-center gap-2 text-xs text-slate-500 mb-4 select-none cursor-pointer">
+          <label className="flex items-center gap-2 text-xs text-slate-500 mb-4 py-1 select-none cursor-pointer">
             <input
               type="checkbox"
               checked={mostrarTodos}
               onChange={(e) => setMostrarTodos(e.target.checked)}
-              className="accent-isp-teal"
+              className="accent-isp-teal w-4 h-4 shrink-0"
             />
             Mostrar también a quienes aún no han ingresado ({isp.length - ispRegistrados.length})
           </label>
@@ -132,20 +132,20 @@ export default function UsuariosPage() {
         <div className="space-y-1 max-h-[560px] overflow-y-auto">
           {filtrados.map((u) => (
             <div key={u.id} className="border-b border-slate-100 py-2.5">
-              <div className="flex items-center justify-between gap-3 text-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 text-sm">
                 <div className="min-w-0">
                   <p className="font-medium text-slate-700 truncate">{u.nombre_corto || u.nombre}</p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-400 truncate">
                     {u.numero_empleado || u.email} {u.area ? `· ${u.area}` : ''}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                <div className="flex items-center gap-2 flex-wrap sm:shrink-0 sm:justify-end">
                   {tab === 'isp' ? (
                     <select
                       value={u.rol}
                       onChange={(e) => cambiarRol(u.id, e.target.value)}
-                      className="text-xs font-semibold border border-slate-200 rounded-lg px-2 py-1"
+                      className="text-xs font-semibold border border-slate-200 rounded-lg px-2 py-1.5 sm:py-1 bg-white"
                     >
                       <option value="colaborador">Colaborador</option>
                       <option value="admin">Administrador</option>
@@ -159,14 +159,14 @@ export default function UsuariosPage() {
                     <button
                       onClick={() => setConfirmarId(u.id)}
                       title="Restablece la contraseña genérica para esta persona"
-                      className="flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
+                      className="flex items-center gap-1 text-xs font-semibold px-2.5 py-2 sm:px-2 sm:py-1 [@media(pointer:coarse)]:py-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
                     >
                       <KeyRound size={12} /> Restablecer contraseña
                     </button>
                   )}
                   <button
                     onClick={() => toggleActivo(u.id)}
-                    className={`flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full ${u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
+                    className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-2 sm:px-2 sm:py-1 [@media(pointer:coarse)]:py-2 rounded-full ${u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
                   >
                     <Power size={12} /> {u.activo ? 'Activo' : 'Inactivo'}
                   </button>

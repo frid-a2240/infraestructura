@@ -201,7 +201,9 @@
   cursor: pointer;
   font-family: inherit;
   font-size: 13px;
-  padding: 0;
+  /* Área cómoda para el dedo en celular sin cambiar cómo se ve */
+  padding: 8px 4px;
+  margin: -8px -4px;
 }
 .ls-link:hover { text-decoration: underline; }
 .ls-link-azul { color: #1d6fd8; }
