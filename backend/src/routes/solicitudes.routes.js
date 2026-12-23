@@ -27,6 +27,7 @@ router.patch('/:id/rechazar', requireRole('admin'), controller.rechazar);
 router.post('/:id/reabrir', requireRole('admin'), controller.reabrir);
 router.post('/:id/pausar', requireRole('admin'), controller.pausar);
 router.post('/:id/reanudar', requireRole('admin'), controller.reanudar);
+router.post('/:id/conformidad', controller.responderConformidad);
 router.post('/:id/completar', requireRole('admin'), uploadImagenes.array('imagenes', 6), controller.completar);
 router.delete('/:id', requireRole('admin'), controller.eliminar);
 

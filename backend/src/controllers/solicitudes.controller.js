@@ -2,7 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from '../config/db.js';
 import { calcularAvance, avanceEfectivo, diasRestantes } from '../services/prioridad.service.js';
-import { notificarNuevaSolicitud, notificarResultadoSolicitud, notificarCambioFechas } from '../services/email.service.js';
+import {
+  notificarNuevaSolicitud, notificarResultadoSolicitud, notificarCambioFechas, notificarSolicitudCompletada, notificarNoConforme,
+} from '../services/email.service.js';
 import { fechaISO, hoyISO, validarRango } from '../utils/fechas.js';
 
 const PRIORIDADES = ['alta', 'media', 'baja'];
@@ -64,10 +66,19 @@ export async function listar(req, res) {
 
   const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
   const { rows } = await pool.query(
-    `SELECT s.*, u.email AS email, ${TITULO_SQL}, ${RESPONSABLE_SQL}
+    `SELECT s.*, u.email AS email, ${TITULO_SQL}, ${RESPONSABLE_SQL},
+            inc.ultima_inconformidad, inc.fecha_ultima_inconformidad, inc.veces_no_conforme
      FROM solicitudes s
      LEFT JOIN usuarios u ON u.id = s.usuario_id
      ${RESPONSABLE_JOIN}
+     LEFT JOIN LATERAL (
+       SELECT i.motivo AS ultima_inconformidad, i.created_at AS fecha_ultima_inconformidad,
+              COUNT(*) OVER ()::int AS veces_no_conforme
+       FROM solicitud_inconformidades i
+       WHERE i.solicitud_id = s.id
+       ORDER BY i.created_at DESC
+       LIMIT 1
+     ) inc ON true
      ${where}
      ORDER BY s.fecha_creacion DESC`,
     params
@@ -443,14 +454,18 @@ export async function completar(req, res) {
     return res.status(400).json({ detail: 'Adjunta al menos una foto como evidencia de que se atendió la solicitud' });
   }
 
+  // Las solicitudes de colaboradores o visitantes quedan esperando que quien la pidió confirme
+  // si quedó conforme; las actividades de administración se cierran directo.
   const { rows } = await pool.query(
-    `UPDATE solicitudes SET completada = true, fecha_completada = now()
-     WHERE id = $1 AND estado = 'aprobada' AND pausada = false
+    `UPDATE solicitudes SET completada = true, fecha_completada = now(),
+            conformidad = CASE WHEN origen = 'solicitud' THEN 'pendiente' END, fecha_conformidad = NULL
+     WHERE id = $1 AND estado = 'aprobada' AND completada = false AND pausada = false
      RETURNING *`,
     [id]
   );
   if (rows.length === 0) {
-    return res.status(404).json({ detail: 'Solicitud no encontrada, no está aprobada o está pausada' });
+    borrarSubidos(archivos);
+    return res.status(404).json({ detail: 'Solicitud no encontrada, no está aprobada, ya se completó o está pausada' });
   }
 
   for (const archivo of archivos) {
@@ -460,8 +475,70 @@ export async function completar(req, res) {
     );
   }
 
+  if (rows[0].conformidad === 'pendiente') {
+    const solicitante = await pool.query('SELECT email FROM usuarios WHERE id = $1', [rows[0].usuario_id]);
+    notificarSolicitudCompletada({ ...rows[0], email: solicitante.rows[0]?.email });
+  }
+
   const [conImagenes] = await adjuntarImagenes([rows[0]]);
   return res.json({ solicitud: conImagenes });
+}
+
+// Quien pidió la solicitud dice si quedó conforme. Si no, se registra el motivo y la solicitud
+// regresa a "en curso" para que administración le dé seguimiento hasta cerrarla.
+export async function responderConformidad(req, res) {
+  const { id } = req.params;
+  const conforme = req.body.conforme === true;
+  const motivo = (req.body.motivo || '').trim();
+  if (!conforme && !motivo) {
+    return res.status(400).json({ detail: 'Escribe por qué no quedaste conforme' });
+  }
+  if (motivo.length > 1000) {
+    return res.status(400).json({ detail: 'El motivo no puede pasar de 1000 caracteres' });
+  }
+
+  const esperando = `id = $1 AND usuario_id = $2 AND estado = 'aprobada' AND completada = true AND conformidad = 'pendiente'`;
+  const sinRespuesta = { detail: 'Esta solicitud ya no está esperando tu respuesta' };
+
+  if (conforme) {
+    const { rows } = await pool.query(
+      `UPDATE solicitudes SET conformidad = 'conforme', fecha_conformidad = now() WHERE ${esperando} RETURNING *`,
+      [id, req.user.id]
+    );
+    if (rows.length === 0) return res.status(404).json(sinRespuesta);
+    return res.json({ solicitud: rows[0] });
+  }
+
+  const client = await pool.connect();
+  let reabierta;
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE solicitudes
+       SET completada = false, fecha_completada = NULL, conformidad = NULL, fecha_conformidad = NULL
+       WHERE ${esperando}
+       RETURNING *`,
+      [id, req.user.id]
+    );
+    if (rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json(sinRespuesta);
+    }
+    await client.query(
+      'INSERT INTO solicitud_inconformidades (solicitud_id, usuario_id, motivo) VALUES ($1, $2, $3)',
+      [id, req.user.id, motivo]
+    );
+    await client.query('COMMIT');
+    reabierta = rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  notificarNoConforme(reabierta, motivo);
+  return res.json({ solicitud: reabierta });
 }
 
 export async function listadoPrioridad(req, res) {

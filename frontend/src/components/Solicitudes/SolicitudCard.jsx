@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check, X, RotateCcw, Trash2, Camera, Pause, Play, Pencil, AlertTriangle, Clock3, MessageSquare, SlidersHorizontal,
+  ThumbsUp, ThumbsDown, Hourglass,
 } from 'lucide-react';
 import { EstadoBadge, PrioridadBadge, PRIORIDAD_STYLES } from '../UI/Badge.jsx';
 import ProgressBar from '../UI/ProgressBar.jsx';
@@ -82,9 +83,31 @@ export default function SolicitudCard({
   onAsignarResponsable,
   onEditarMotivoPausa,
   responsables = [],
+  onConformidad,
   embebida = false,
 }) {
   const deAdmin = esActividadAdmin(solicitud);
+  const [mostrarNoConforme, setMostrarNoConforme] = useState(false);
+  const [motivoNoConforme, setMotivoNoConforme] = useState('');
+  const [enviandoConformidad, setEnviandoConformidad] = useState(false);
+  const [errorConformidad, setErrorConformidad] = useState('');
+  const puedeResponderConformidad =
+    !esAdmin && !!onConformidad && solicitud.completada && solicitud.conformidad === 'pendiente';
+
+  const responderConformidad = async (conforme) => {
+    if (enviandoConformidad || (!conforme && !motivoNoConforme.trim())) return;
+    setEnviandoConformidad(true);
+    setErrorConformidad('');
+    try {
+      await onConformidad(
+        solicitud.id,
+        conforme ? { conforme: true } : { conforme: false, motivo: motivoNoConforme.trim() }
+      );
+    } catch (err) {
+      setErrorConformidad(err.response?.data?.detail || 'No se pudo enviar tu respuesta.');
+      setEnviandoConformidad(false);
+    }
+  };
   const [esperandoRespuesta, setEsperandoRespuesta] = useState(false);
   const [editandoMotivo, setEditandoMotivo] = useState(false);
   const [motivoEditado, setMotivoEditado] = useState('');
@@ -543,6 +566,101 @@ export default function SolicitudCard({
             </>
           )}
         </p>
+      )}
+
+      {!esAdmin && solicitud.completada && solicitud.conformidad === 'conforme' && (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+          <ThumbsUp size={13} /> Confirmaste que quedaste conforme
+          {solicitud.fecha_conformidad && ` el ${new Date(solicitud.fecha_conformidad).toLocaleDateString('es-MX')}`}
+        </p>
+      )}
+
+      {solicitud.completada && solicitud.conformidad === 'pendiente' && !puedeResponderConformidad && (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-violet-700">
+          <Hourglass size={13} /> Esperando respuesta del solicitante
+        </p>
+      )}
+
+      {puedeResponderConformidad && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-4 space-y-3">
+          <p className="text-sm font-semibold text-violet-900">
+            Tu solicitud fue completada. ¿Quedaste conforme con el trabajo?
+          </p>
+          {!mostrarNoConforme ? (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => responderConformidad(true)}
+                disabled={enviandoConformidad}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
+              >
+                <ThumbsUp size={16} /> {enviandoConformidad ? 'Enviando…' : 'Sí, quedé conforme'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMostrarNoConforme(true)}
+                disabled={enviandoConformidad}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 bg-white text-red-600 text-sm font-semibold hover:bg-red-50 transition disabled:opacity-50"
+              >
+                <ThumbsDown size={16} /> No quedé conforme
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <label className="block">
+                <span className="block text-xs font-semibold text-slate-600 mb-1">¿Por qué no quedaste conforme?</span>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  autoFocus
+                  placeholder="Ej. Se reparó el techo, pero sigue goteando en la esquina de la ventana."
+                  value={motivoNoConforme}
+                  onChange={(e) => setMotivoNoConforme(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white"
+                />
+              </label>
+              <p className="text-xs text-slate-500">
+                Al enviarlo, la solicitud regresa al equipo de Infraestructura para que le dé seguimiento.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => responderConformidad(false)}
+                  disabled={enviandoConformidad || !motivoNoConforme.trim()}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition disabled:opacity-50"
+                >
+                  {enviandoConformidad ? 'Enviando…' : 'Enviar motivo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMostrarNoConforme(false); setErrorConformidad(''); }}
+                  className="px-4 py-2.5 text-sm text-slate-500"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+          {errorConformidad && <p className="text-xs text-red-600">{errorConformidad}</p>}
+        </div>
+      )}
+
+      {solicitud.ultima_inconformidad && (
+        <div className="flex gap-2 text-xs bg-red-50 border border-red-200 text-red-800 rounded-lg px-3 py-2">
+          <ThumbsDown size={14} className="shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              {esAdmin ? 'El solicitante no quedó conforme' : 'Indicaste que no quedaste conforme'}
+              {solicitud.veces_no_conforme > 1 && ` (${solicitud.veces_no_conforme} veces)`}
+              {solicitud.fecha_ultima_inconformidad && (
+                <span className="font-normal text-red-600">
+                  {' '}· {new Date(solicitud.fecha_ultima_inconformidad).toLocaleDateString('es-MX')}
+                </span>
+              )}
+            </p>
+            <p className="whitespace-pre-wrap">{solicitud.ultima_inconformidad}</p>
+          </div>
+        </div>
       )}
 
       {solicitud.comentario_admin && (

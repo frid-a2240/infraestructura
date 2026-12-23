@@ -294,6 +294,51 @@ function textoConSaltos(texto) {
   return escapeHtml(texto).replace(/\r?\n/g, '<br>');
 }
 
+export function notificarSolicitudCompletada(solicitud) {
+  if (!solicitud.email) return Promise.resolve();
+
+  const html = plantillaCorreo({
+    badge: { texto: 'Completada', bg: '#D1FAE5', color: '#047857' },
+    titulo: 'Tu solicitud fue completada',
+    campos: [{ label: 'Área', valor: solicitud.area }],
+    explicacion: solicitud.explicacion,
+    nota: 'Entra al sistema y dinos si quedaste conforme con el trabajo. Si no quedaste conforme, escribe el motivo y el equipo de Infraestructura le dará seguimiento.',
+    ctaTexto: '&#8594; Confirmar en el sistema',
+    ctaUrl: `${env.frontendUrl}/`,
+  });
+
+  return send({
+    to: solicitud.email,
+    subject: `Tu solicitud fue completada (${solicitud.area}): ¿quedaste conforme?`,
+    html,
+    tipo: 'solicitud_completada',
+    solicitudId: solicitud.id,
+  });
+}
+
+export async function notificarNoConforme(solicitud, motivo) {
+  const html = plantillaCorreo({
+    badge: { texto: 'No conforme', bg: '#FEE2E2', color: '#B91C1C' },
+    titulo: 'Un solicitante no quedó conforme',
+    campos: [
+      { label: 'Solicitante', valor: solicitud.nombre_solicitante },
+      { label: 'Área', valor: solicitud.area },
+    ],
+    explicacion: solicitud.explicacion,
+    nota: `<strong>Motivo:</strong><br>${textoConSaltos(motivo)}<br><br>La solicitud regresó al tablero como en curso para darle seguimiento.`,
+    ctaTexto: '&#8594; Ver en el tablero',
+    ctaUrl: `${env.frontendUrl}/solicitudes?id=${solicitud.id}`,
+  });
+
+  return send({
+    to: await destinatariosAdmin(),
+    subject: `No conforme: ${solicitud.nombre_solicitante} (${solicitud.area})`,
+    html,
+    tipo: 'no_conforme',
+    solicitudId: solicitud.id,
+  });
+}
+
 export function notificarCambioFechas(solicitud, anterior) {
   if (!solicitud.email) return Promise.resolve();
 

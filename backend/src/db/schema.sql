@@ -42,7 +42,17 @@ CREATE TABLE IF NOT EXISTS solicitudes (
   comentario_admin TEXT,
   fecha_comentario TIMESTAMPTZ,
   responsable_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
-  origen VARCHAR(20) NOT NULL DEFAULT 'solicitud' CONSTRAINT solicitudes_origen_check CHECK (origen IN ('solicitud', 'admin', 'notion'))
+  origen VARCHAR(20) NOT NULL DEFAULT 'solicitud' CONSTRAINT solicitudes_origen_check CHECK (origen IN ('solicitud', 'admin', 'notion')),
+  conformidad VARCHAR(15) CONSTRAINT solicitudes_conformidad_check CHECK (conformidad IS NULL OR conformidad IN ('pendiente', 'conforme')),
+  fecha_conformidad TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS solicitud_inconformidades (
+  id SERIAL PRIMARY KEY,
+  solicitud_id INTEGER NOT NULL REFERENCES solicitudes(id) ON DELETE CASCADE,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  motivo TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS solicitud_imagenes (
@@ -76,5 +86,6 @@ CREATE INDEX IF NOT EXISTS idx_solicitudes_estado ON solicitudes(estado);
 CREATE INDEX IF NOT EXISTS idx_solicitudes_prioridad ON solicitudes(prioridad);
 CREATE INDEX IF NOT EXISTS idx_solicitudes_usuario ON solicitudes(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_solicitudes_responsable ON solicitudes(responsable_id);
+CREATE INDEX IF NOT EXISTS idx_inconformidades_solicitud ON solicitud_inconformidades(solicitud_id);
 CREATE INDEX IF NOT EXISTS idx_solicitud_imagenes_solicitud ON solicitud_imagenes(solicitud_id);
 CREATE INDEX IF NOT EXISTS idx_notificaciones_leido ON notificaciones(leido);

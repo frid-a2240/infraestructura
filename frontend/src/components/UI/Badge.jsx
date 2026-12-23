@@ -1,4 +1,4 @@
-import { Clock3, CheckCircle2, XCircle, PauseCircle, Flame, Minus, Equal } from 'lucide-react';
+import { Clock3, CheckCircle2, XCircle, PauseCircle, Flame, Minus, Equal, Hourglass } from 'lucide-react';
 
 export function Badge({ children, className = '', icon: Icon }) {
   return (
@@ -14,13 +14,18 @@ const ESTADO_STYLES = {
   aprobada: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2, label: 'Aprobada' },
   rechazada: { cls: 'bg-red-50 text-red-700 border-red-200', icon: XCircle, label: 'Rechazada' },
   completada: { cls: 'bg-slate-100 text-slate-500 border-slate-200', icon: CheckCircle2, label: 'Completada' },
+  por_confirmar: { cls: 'bg-violet-50 text-violet-700 border-violet-200', icon: Hourglass, label: 'Por confirmar' },
   pausada: { cls: 'bg-sky-50 text-sky-700 border-sky-200', icon: PauseCircle, label: 'Pausada' },
 };
 
 export function EstadoBadge({ solicitud }) {
   let key = solicitud.estado;
-  if (solicitud.estado === 'aprobada' && solicitud.completada) key = 'completada';
-  else if (solicitud.estado === 'aprobada' && solicitud.pausada) key = 'pausada';
+  if (solicitud.estado === 'aprobada' && solicitud.completada) {
+    key = solicitud.conformidad === 'pendiente' ? 'por_confirmar' : 'completada';
+  }
+  else if (solicitud.estado === 'aprobada' && solicitud.pausada) {
+    key = 'pausada';
+  }
   const { cls, icon, label } = ESTADO_STYLES[key] || ESTADO_STYLES.pendiente;
   return (
     <Badge className={cls} icon={icon}>

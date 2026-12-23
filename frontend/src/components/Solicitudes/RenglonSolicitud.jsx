@@ -1,4 +1,4 @@
-import { ChevronDown, GripVertical, UserRound } from 'lucide-react';
+import { ChevronDown, GripVertical, UserRound, ThumbsDown } from 'lucide-react';
 import { EstadoBadge, PRIORIDAD_STYLES } from '../UI/Badge.jsx';
 import ProgressBar from '../UI/ProgressBar.jsx';
 import { EsperaInfo, rangoTexto } from './SolicitudCard.jsx';
@@ -71,6 +71,11 @@ export default function RenglonSolicitud({ solicitud, expandido, resaltado, onTo
               <UserRound size={11} /> {solicitud.responsable_nombre || 'Sin responsable'}
             </span>
             {deAdmin && <span className="text-[11px] text-slate-400">· {solicitud.area}</span>}
+            {activa && solicitud.ultima_inconformidad && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                <ThumbsDown size={10} /> No conforme
+              </span>
+            )}
           </div>
           <div className="lg:hidden flex items-center gap-x-2 gap-y-0.5 flex-wrap mt-0.5">
             {activa && <span className="sm:hidden text-[11px] font-semibold text-slate-600">{solicitud.avance ?? 0}% avance</span>}
