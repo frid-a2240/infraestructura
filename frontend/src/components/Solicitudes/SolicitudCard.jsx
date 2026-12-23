@@ -91,8 +91,10 @@ export default function SolicitudCard({
   const [motivoNoConforme, setMotivoNoConforme] = useState('');
   const [enviandoConformidad, setEnviandoConformidad] = useState(false);
   const [errorConformidad, setErrorConformidad] = useState('');
-  const puedeResponderConformidad =
-    !esAdmin && !!onConformidad && solicitud.completada && solicitud.conformidad === 'pendiente';
+  // Solo "Mis solicitudes" pasa onConformidad. El Historial también muestra las tarjetas sin
+  // permisos de edición (esAdmin=false), así que esAdmin no basta para saber quién está viendo.
+  const esVistaSolicitante = !esAdmin && !!onConformidad;
+  const puedeResponderConformidad = esVistaSolicitante && solicitud.completada && solicitud.conformidad === 'pendiente';
 
   const responderConformidad = async (conforme) => {
     if (enviandoConformidad || (!conforme && !motivoNoConforme.trim())) return;
@@ -568,7 +570,7 @@ export default function SolicitudCard({
         </p>
       )}
 
-      {!esAdmin && solicitud.completada && solicitud.conformidad === 'conforme' && (
+      {esVistaSolicitante && solicitud.completada && solicitud.conformidad === 'conforme' && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
           <ThumbsUp size={13} /> Confirmaste que quedaste conforme
           {solicitud.fecha_conformidad && ` el ${new Date(solicitud.fecha_conformidad).toLocaleDateString('es-MX')}`}
@@ -650,7 +652,7 @@ export default function SolicitudCard({
           <ThumbsDown size={14} className="shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="font-semibold">
-              {esAdmin ? 'El solicitante no quedó conforme' : 'Indicaste que no quedaste conforme'}
+              {esVistaSolicitante ? 'Indicaste que no quedaste conforme' : 'El solicitante no quedó conforme'}
               {solicitud.veces_no_conforme > 1 && ` (${solicitud.veces_no_conforme} veces)`}
               {solicitud.fecha_ultima_inconformidad && (
                 <span className="font-normal text-red-600">
