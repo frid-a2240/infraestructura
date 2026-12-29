@@ -2,8 +2,9 @@ import { useState, useMemo } from 'react';
 import { CheckCircle2, PauseCircle, AlertTriangle, Activity } from 'lucide-react';
 import { PRIORIDAD_STYLES } from '../UI/Badge.jsx';
 import EmptyState from '../UI/EmptyState.jsx';
-import { fechaLocal, diasEntre } from '../../utils/fechas.js';
+import { fechaLocal, claveFecha } from '../../utils/fechas.js';
 import { tituloDe } from '../../utils/actividad.js';
+import { useCalendarioLaboral } from '../../utils/calendarioLaboral.js';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -48,6 +49,7 @@ function estadoDe(actividad, hoy) {
 
 export default function GanttChart({ actividades }) {
   const hoy = inicioDeHoy();
+  const cal = useCalendarioLaboral(false);
   const [cursor, setCursor] = useState(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
 
   const mesInicio = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -92,11 +94,11 @@ export default function GanttChart({ actividades }) {
   const fondoDias = (
     <div className="absolute inset-0 flex pointer-events-none">
       {dias.map((d, i) => {
-        const finDeSemana = d.getDay() === 0 || d.getDay() === 6;
+        const noLaborable = !cal.esHabil(claveFecha(d));
         return (
           <div
             key={i}
-            className={`flex-1 border-r border-slate-100 ${i === hoyIdx ? 'bg-isp-teal/10' : finDeSemana ? 'bg-slate-50' : ''}`}
+            className={`flex-1 border-r border-slate-100 ${i === hoyIdx ? 'bg-isp-teal/10' : noLaborable ? 'bg-slate-100' : ''}`}
           />
         );
       })}
@@ -137,9 +139,9 @@ export default function GanttChart({ actividades }) {
               <div className="flex-1 flex">
                 {dias.map((d, i) => {
                   const esHoy = i === hoyIdx;
-                  const finDeSemana = d.getDay() === 0 || d.getDay() === 6;
+                  const motivo = cal.motivoInhabil(claveFecha(d));
                   return (
-                    <div key={i} className={`flex-1 text-center py-1.5 ${finDeSemana && !esHoy ? 'bg-slate-50' : ''}`}>
+                    <div key={i} title={motivo || undefined} className={`flex-1 text-center py-1.5 ${motivo && !esHoy ? 'bg-slate-100' : ''}`}>
                       <div className={`text-[9px] font-semibold ${esHoy ? 'text-isp-teal' : 'text-slate-400'}`}>
                         {esHoy ? 'HOY' : INICIAL_DIA[d.getDay()]}
                       </div>
@@ -166,10 +168,10 @@ export default function GanttChart({ actividades }) {
                 const continuaDespues = a.idxFin > totalDias - 1;
                 const ini = Math.max(0, a.idxInicio);
                 const fin = Math.min(totalDias - 1, a.idxFin);
-                const duracion = diasEntre(a.inicioISO, a.finISO);
+                const duracion = cal.habilesEntre(a.inicioISO, a.finISO);
                 const detalleFechas = completada
                   ? `${corta(a.inicioISO)} → terminó el ${corta(a.finISO)}`
-                  : `${corta(a.inicioISO)} → ${corta(a.finISO)} · ${duracion} día${duracion === 1 ? '' : 's'}`;
+                  : `${corta(a.inicioISO)} → ${corta(a.finISO)} · ${duracion} día${duracion === 1 ? '' : 's'} hábil${duracion === 1 ? '' : 'es'}`;
 
                 return (
                   <div key={a.id} className="flex items-stretch hover:bg-slate-50/50">
@@ -247,6 +249,9 @@ export default function GanttChart({ actividades }) {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-isp-teal/20 border border-isp-teal/40" /> Hoy
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-200" /> No laborable
         </span>
         <span className="flex items-center gap-3 sm:ml-auto">
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Alta</span>

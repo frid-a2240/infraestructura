@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { esGestorUsuarios } from './utils/permisos.js';
+import { useCalendarioLaboral } from './utils/calendarioLaboral.js';
 
 // Cada página se descarga solo cuando se abre: la primera carga (el login) es mucho más ligera.
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
@@ -38,6 +39,8 @@ function Cargando() {
 
 export default function App() {
   const { usuario } = useAuth();
+  // Al llegar los días no laborables de la empresa, toda la app se vuelve a pintar con ellos.
+  useCalendarioLaboral(!!usuario);
   return (
     <Suspense fallback={<Cargando />}>
       <Routes>

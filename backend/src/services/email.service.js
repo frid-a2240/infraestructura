@@ -3,7 +3,8 @@ import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { pool } from '../config/db.js';
-import { fechaISO, diasEntre, formatearFecha } from '../utils/fechas.js';
+import { fechaISO, formatearFecha } from '../utils/fechas.js';
+import { calendarioLaboral } from './diasInhabiles.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'isotipo.png');
@@ -286,7 +287,7 @@ function camposRango(inicio, fin) {
   return [
     { label: 'Inicio', valor: formatearFecha(inicioISO) },
     { label: 'Terminación', valor: formatearFecha(finISO) },
-    { label: 'Duración', valor: `${diasEntre(inicioISO, finISO)} día(s)` },
+    { label: 'Duración', valor: `${calendarioLaboral().habilesEntre(inicioISO, finISO)} día(s) hábil(es)` },
   ];
 }
 

@@ -13,7 +13,9 @@ import solicitudesRoutes from './routes/solicitudes.routes.js';
 import usuariosRoutes from './routes/usuarios.routes.js';
 import notificacionesRoutes from './routes/notificaciones.routes.js';
 import reportesRoutes from './routes/reportes.routes.js';
+import diasInhabilesRoutes from './routes/diasInhabiles.routes.js';
 import { generarRecordatorios } from './services/email.service.js';
+import { refrescarDiasInhabiles } from './services/diasInhabiles.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIST = path.join(__dirname, '..', '..', 'frontend', 'dist');
@@ -49,6 +51,7 @@ app.use(`${BASE}/api/solicitudes`, capturarErroresAsync(solicitudesRoutes));
 app.use(`${BASE}/api/usuarios`, capturarErroresAsync(usuariosRoutes));
 app.use(`${BASE}/api/notificaciones`, capturarErroresAsync(notificacionesRoutes));
 app.use(`${BASE}/api/reportes`, capturarErroresAsync(reportesRoutes));
+app.use(`${BASE}/api/dias-inhabiles`, capturarErroresAsync(diasInhabilesRoutes));
 
 app.get(`${BASE}/api/health`, (req, res) => res.json({ ok: true }));
 
@@ -87,6 +90,10 @@ app.use((err, req, res, next) => {
 process.on('unhandledRejection', (err) => {
   console.error('Error no atrapado:', err);
 });
+
+// Los días no laborables de la empresa se cargan antes de atender, porque el avance y los
+// días restantes se calculan con ellos.
+await refrescarDiasInhabiles();
 
 // eslint no funciona con express, por lo que no se desactiva la regla para esta línea
 app.listen(env.port, () => {

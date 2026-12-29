@@ -1,14 +1,25 @@
-const DIA_MS = 86400000;
+import { calendarioLaboral } from './diasInhabiles.service.js';
+import { fechaISO, hoyISO } from '../utils/fechas.js';
 
-// Avance lineal entre el inicio de la fecha de inicio y el final del día de terminación.
+// Avance por días hábiles: los fines de semana y festivos no suman avance.
+// El día de hoy cuenta en proporción a la hora, para que la barra avance durante la jornada.
 export function calcularAvance(fechaInicio, fechaObjetivo) {
   if (!fechaInicio || !fechaObjetivo) return 0;
-  const inicio = new Date(fechaInicio).getTime();
-  const fin = new Date(fechaObjetivo).getTime() + DIA_MS;
-  const ahora = Date.now();
-  if (fin <= inicio) return 100;
-  const porcentaje = ((ahora - inicio) / (fin - inicio)) * 100;
-  return Math.max(0, Math.min(100, Math.round(porcentaje)));
+  const c = calendarioLaboral();
+  const inicio = fechaISO(fechaInicio);
+  const fin = fechaISO(fechaObjetivo);
+  const hoy = hoyISO();
+  if (hoy < inicio) return 0;
+  if (hoy > fin) return 100;
+
+  const total = c.habilesEntre(inicio, fin);
+  if (total === 0) return 0;
+  let transcurridos = c.habilesEntre(inicio, c.sumar(hoy, -1));
+  if (c.esHabil(hoy)) {
+    const ahora = new Date();
+    transcurridos += (ahora.getHours() * 60 + ahora.getMinutes()) / 1440;
+  }
+  return Math.max(0, Math.min(100, Math.round((transcurridos / total) * 100)));
 }
 
 // Avance a mostrar: congelado si está pausada, fijo si el seguimiento es manual,
@@ -19,11 +30,13 @@ export function avanceEfectivo(row) {
   return calcularAvance(row.fecha_inicio || row.fecha_aprobacion, row.fecha_objetivo);
 }
 
-// Días restantes hasta la fecha objetivo (negativo = vencida).
+// Días hábiles que faltan para la fecha objetivo (0 = vence hoy, negativo = vencida).
 export function diasRestantes(fechaObjetivo) {
   if (!fechaObjetivo) return null;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const objetivo = new Date(fechaObjetivo);
-  return Math.round((objetivo - hoy) / DIA_MS);
+  const c = calendarioLaboral();
+  const fin = fechaISO(fechaObjetivo);
+  const hoy = hoyISO();
+  if (fin >= hoy) return c.habilesEntre(c.sumar(hoy, 1), fin);
+  // Si hoy es fin de semana o festivo el conteo daría 0, pero ya está vencida.
+  return -Math.max(1, c.habilesEntre(c.sumar(fin, 1), hoy));
 }

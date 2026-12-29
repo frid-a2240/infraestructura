@@ -6,7 +6,8 @@ import {
 import { EstadoBadge, PrioridadBadge, PRIORIDAD_STYLES } from '../UI/Badge.jsx';
 import ProgressBar from '../UI/ProgressBar.jsx';
 import RangoFechas from './RangoFechas.jsx';
-import { hoyISO, diasEntre, formatoCorto, inicioDeActividad, esFechaISO } from '../../utils/fechas.js';
+import { hoyISO, formatoCorto, inicioDeActividad, esFechaISO } from '../../utils/fechas.js';
+import { calendarioActual } from '../../utils/calendarioLaboral.js';
 import { esActividadAdmin, componerMotivoPausa, MOTIVO_ESPERANDO } from '../../utils/actividad.js';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
@@ -20,8 +21,8 @@ export function rangoTexto(solicitud) {
   const inicio = inicioDeActividad(solicitud);
   const fin = solicitud.fecha_objetivo?.slice(0, 10);
   if (!inicio || !fin) return null;
-  const dias = diasEntre(inicio, fin);
-  return `${formatoCorto(inicio)} → ${formatoCorto(fin)} · ${dias} día${dias === 1 ? '' : 's'}`;
+  const dias = calendarioActual().habilesEntre(inicio, fin);
+  return `${formatoCorto(inicio)} → ${formatoCorto(fin)} · ${dias} día${dias === 1 ? '' : 's'} hábil${dias === 1 ? '' : 'es'}`;
 }
 
 function rangoValido({ inicio, fin }) {

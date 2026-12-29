@@ -6,6 +6,7 @@ import {
   notificarNuevaSolicitud, notificarResultadoSolicitud, notificarCambioFechas, notificarSolicitudCompletada, notificarNoConforme,
 } from '../services/email.service.js';
 import { fechaISO, hoyISO, validarRango } from '../utils/fechas.js';
+import { calendarioLaboral, normalizarRango } from '../services/diasInhabiles.service.js';
 
 const PRIORIDADES = ['alta', 'media', 'baja'];
 
@@ -152,10 +153,9 @@ export async function crearActividad(req, res) {
   let fechaInicio = null;
   let fechaObjetivo = null;
   if (req.body.fecha_objetivo) {
-    fechaObjetivo = req.body.fecha_objetivo;
-    fechaInicio = req.body.fecha_inicio || hoyISO();
-    const errorRango = validarRango(fechaInicio, fechaObjetivo);
+    const errorRango = validarRango(req.body.fecha_inicio || hoyISO(), req.body.fecha_objetivo);
     if (errorRango) return rechazar(errorRango);
+    ({ inicio: fechaInicio, fin: fechaObjetivo } = normalizarRango(req.body.fecha_inicio || hoyISO(), req.body.fecha_objetivo));
   }
 
   let avance = null;
@@ -273,13 +273,12 @@ export async function cambiarPrioridad(req, res) {
 
 export async function aprobar(req, res) {
   const { id } = req.params;
-  const fecha_inicio = req.body.fecha_inicio || hoyISO();
-  const { fecha_objetivo } = req.body;
-
-  const errorRango = validarRango(fecha_inicio, fecha_objetivo);
+  const errorRango = validarRango(req.body.fecha_inicio || hoyISO(), req.body.fecha_objetivo);
   if (errorRango) {
     return res.status(400).json({ detail: errorRango });
   }
+  // Si alguna fecha cae en fin de semana o festivo, se recorre al siguiente día hábil.
+  const { inicio: fecha_inicio, fin: fecha_objetivo } = normalizarRango(req.body.fecha_inicio || hoyISO(), req.body.fecha_objetivo);
 
   const maxOrden = await pool.query(
     `SELECT COALESCE(MAX(orden_prioridad), 0) AS max FROM solicitudes WHERE estado = 'aprobada'`
@@ -330,13 +329,14 @@ export async function editarFechas(req, res) {
 
   const inicioAnterior = fechaISO(previa.fecha_inicio) || fechaISO(previa.fecha_aprobacion);
   const finAnterior = fechaISO(previa.fecha_objetivo);
-  const fecha_inicio = req.body.fecha_inicio || inicioAnterior;
-  const fecha_objetivo = req.body.fecha_objetivo || finAnterior;
-
-  const errorRango = validarRango(fecha_inicio, fecha_objetivo);
+  const errorRango = validarRango(req.body.fecha_inicio || inicioAnterior, req.body.fecha_objetivo || finAnterior);
   if (errorRango) {
     return res.status(400).json({ detail: errorRango });
   }
+  const { inicio: fecha_inicio, fin: fecha_objetivo } = normalizarRango(
+    req.body.fecha_inicio || inicioAnterior,
+    req.body.fecha_objetivo || finAnterior
+  );
 
   const { rows } = comentario
     ? await pool.query(
@@ -433,13 +433,29 @@ export async function pausar(req, res) {
 
 export async function reanudar(req, res) {
   const { id } = req.params;
+  const actual = await pool.query(
+    `SELECT fecha_objetivo, fecha_pausa_inicio FROM solicitudes WHERE id = $1 AND estado = 'aprobada' AND pausada = true`,
+    [id]
+  );
+  if (actual.rows.length === 0) {
+    return res.status(404).json({ detail: 'Solicitud no encontrada o no está pausada' });
+  }
+
+  // La terminación se recorre tantos días hábiles como estuvo en pausa (sin contar hoy).
+  let nuevoFin = fechaISO(actual.rows[0].fecha_objetivo);
+  if (nuevoFin) {
+    const c = calendarioLaboral();
+    const pausaDesde = fechaISO(actual.rows[0].fecha_pausa_inicio) || hoyISO();
+    const diasPausa = c.habilesEntre(pausaDesde, c.sumar(hoyISO(), -1));
+    nuevoFin = c.finPorDuracion(nuevoFin, diasPausa + 1);
+  }
+
   const { rows } = await pool.query(
     `UPDATE solicitudes
-     SET fecha_objetivo = fecha_objetivo + CEIL(EXTRACT(EPOCH FROM (now() - fecha_pausa_inicio)) / 86400)::int,
-         pausada = false, fecha_pausa_inicio = NULL, motivo_pausa = NULL, avance_congelado = NULL
-     WHERE id = $1 AND estado = 'aprobada' AND pausada = true
+     SET fecha_objetivo = $1, pausada = false, fecha_pausa_inicio = NULL, motivo_pausa = NULL, avance_congelado = NULL
+     WHERE id = $2 AND estado = 'aprobada' AND pausada = true
      RETURNING *`,
-    [id]
+    [nuevoFin, id]
   );
   if (rows.length === 0) {
     return res.status(404).json({ detail: 'Solicitud no encontrada o no está pausada' });

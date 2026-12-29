@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
-import { fechaLocal, claveFecha, formatoCorto, diasEntre } from '../../utils/fechas.js';
+import { fechaLocal, claveFecha, formatoCorto } from '../../utils/fechas.js';
 import { tituloDe } from '../../utils/actividad.js';
+import { useCalendarioLaboral } from '../../utils/calendarioLaboral.js';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MESES = [
@@ -34,8 +35,10 @@ export default function CalendarView({ actividades }) {
   const hoy = inicioDeHoy();
   const [cursor, setCursor] = useState(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
   const [diaSeleccionado, setDiaSeleccionado] = useState(null);
+  const cal = useCalendarioLaboral(false);
 
-  // Cada actividad pendiente de terminar se repite en todos los días de su periodo (inicio → terminación).
+  // Cada actividad pendiente se repite en los días hábiles de su periodo: sábados, domingos y
+  // festivos quedan vacíos porque no se trabajan.
   const porDia = useMemo(() => {
     const map = new Map();
     for (const a of actividades) {
@@ -47,13 +50,15 @@ export default function CalendarView({ actividades }) {
       const fin = fechaLocal(rango.finISO);
       for (let i = 0; dia <= fin && i < MAX_DIAS_POR_ACTIVIDAD; i++) {
         const key = claveFecha(dia);
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push(actividad);
+        if (cal.esHabil(key)) {
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(actividad);
+        }
         dia.setDate(dia.getDate() + 1);
       }
     }
     return map;
-  }, [actividades]);
+  }, [actividades, cal]);
 
   const celdas = useMemo(() => {
     const primerDiaMes = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -103,8 +108,8 @@ export default function CalendarView({ actividades }) {
       </div>
 
       <div className="grid grid-cols-7 border-b border-slate-100">
-        {DIAS.map((d) => (
-          <div key={d} className="text-center text-[11px] font-bold uppercase tracking-wide text-slate-400 py-2">
+        {DIAS.map((d, i) => (
+          <div key={d} className={`text-center text-[11px] font-bold uppercase tracking-wide py-2 ${i >= 5 ? 'text-slate-300 bg-slate-50' : 'text-slate-400'}`}>
             {d}
           </div>
         ))}
@@ -117,22 +122,29 @@ export default function CalendarView({ actividades }) {
           const evs = porDia.get(key) || [];
           const esHoy = key === claveFecha(hoy);
           const seleccionado = diaSeleccionado && claveFecha(diaSeleccionado) === key;
+          const motivo = cal.motivoInhabil(key);
+          const festivo = motivo && motivo !== 'Sábado' && motivo !== 'Domingo' ? motivo : null;
 
           return (
             <button
               key={i}
               onClick={() => setDiaSeleccionado(evs.length ? d : null)}
               className={`relative h-20 sm:h-28 overflow-hidden border-b border-r border-slate-100 p-1.5 sm:p-2 text-left align-top transition-colors ${
-                enMes ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/60'
+                motivo ? 'bg-slate-100/80' : enMes ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/60'
               } ${seleccionado ? 'ring-2 ring-inset ring-isp-teal' : ''} ${evs.length ? 'cursor-pointer' : 'cursor-default'}`}
             >
               <span
                 className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold ${
-                  esHoy ? 'bg-isp-navyDark text-white' : enMes ? 'text-slate-600' : 'text-slate-300'
+                  esHoy ? 'bg-isp-navyDark text-white' : motivo ? 'text-slate-400' : enMes ? 'text-slate-600' : 'text-slate-300'
                 }`}
               >
                 {d.getDate()}
               </span>
+              {festivo && (
+                <span title={festivo} className={`block text-[9px] sm:text-[10px] leading-tight font-semibold text-rose-500 line-clamp-2 ${enMes ? '' : 'opacity-60'}`}>
+                  {festivo}
+                </span>
+              )}
               {evs.length > 0 && (
                 <>
                   <div className="mt-1 hidden sm:flex flex-col gap-0.5">
@@ -174,7 +186,7 @@ export default function CalendarView({ actividades }) {
           ) : (
             <div className="space-y-2">
               {actividadesDelDia.map((a) => {
-                const dias = diasEntre(a.inicioISO, a.finISO);
+                const dias = cal.habilesEntre(a.inicioISO, a.finISO);
                 return (
                   <div
                     key={a.id}
@@ -183,7 +195,7 @@ export default function CalendarView({ actividades }) {
                     <span className="min-w-0">
                       <span className="font-medium block truncate">{tituloDe(a)} · {a.area}</span>
                       <span className="text-[11px] opacity-80">
-                        {formatoCorto(a.inicioISO)} → {formatoCorto(a.finISO)} · {dias} día{dias === 1 ? '' : 's'}
+                        {formatoCorto(a.inicioISO)} → {formatoCorto(a.finISO)} · {dias} día{dias === 1 ? '' : 's'} hábil{dias === 1 ? '' : 'es'}
                       </span>
                     </span>
                     {a.pausada && <span className="text-[10px] font-bold uppercase shrink-0">Pausada</span>}
@@ -200,6 +212,7 @@ export default function CalendarView({ actividades }) {
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Próxima (≤15 días)</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-red-500" /> Vencida</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-500" /> Pausada</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-200" /> No laborable (fin de semana o festivo)</span>
       </div>
     </div>
   );
