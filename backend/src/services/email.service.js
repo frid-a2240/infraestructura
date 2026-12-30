@@ -303,7 +303,7 @@ export function notificarSolicitudCompletada(solicitud) {
     titulo: 'Tu solicitud fue completada',
     campos: [{ label: 'Área', valor: solicitud.area }],
     explicacion: solicitud.explicacion,
-    nota: 'Entra al sistema y dinos si quedaste conforme con el trabajo. Si no quedaste conforme, escribe el motivo y el equipo de Infraestructura le dará seguimiento.',
+    nota: `${solicitud.comentario_cierre ? `<strong>Observación de cierre:</strong><br>${textoConSaltos(solicitud.comentario_cierre)}<br><br>` : ''}Entra al sistema y dinos si quedaste conforme con el trabajo. Si no quedaste conforme, escribe el motivo y el equipo de Infraestructura le dará seguimiento.`,
     ctaTexto: '&#8594; Confirmar en el sistema',
     ctaUrl: `${env.frontendUrl}/`,
   });

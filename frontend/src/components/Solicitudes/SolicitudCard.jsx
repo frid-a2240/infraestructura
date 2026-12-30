@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import {
-  Check, X, RotateCcw, Trash2, Camera, Pause, Play, Pencil, AlertTriangle, Clock3, MessageSquare, SlidersHorizontal,
+  Check, X, RotateCcw, Trash2, Pause, Play, Pencil, AlertTriangle, Clock3, MessageSquare, SlidersHorizontal,
   ThumbsUp, ThumbsDown, Hourglass,
 } from 'lucide-react';
 import { EstadoBadge, PrioridadBadge, PRIORIDAD_STYLES } from '../UI/Badge.jsx';
 import ProgressBar from '../UI/ProgressBar.jsx';
 import RangoFechas from './RangoFechas.jsx';
+import SelectorFotos from '../UI/SelectorFotos.jsx';
 import { hoyISO, formatoCorto, inicioDeActividad, esFechaISO } from '../../utils/fechas.js';
 import { calendarioActual } from '../../utils/calendarioLaboral.js';
 import { esActividadAdmin, componerMotivoPausa, MOTIVO_ESPERANDO } from '../../utils/actividad.js';
@@ -128,6 +129,7 @@ export default function SolicitudCard({
   const [completando, setCompletando] = useState(false);
   const [mostrarCompletar, setMostrarCompletar] = useState(false);
   const [fotosEvidencia, setFotosEvidencia] = useState([]);
+  const [observacionCierre, setObservacionCierre] = useState('');
   const [mostrarPausar, setMostrarPausar] = useState(false);
   const [motivoPausa, setMotivoPausa] = useState('');
   const [pausando, setPausando] = useState(false);
@@ -148,15 +150,23 @@ export default function SolicitudCard({
   const estiloPrioridad = PRIORIDAD_STYLES[solicitud.prioridad] || PRIORIDAD_STYLES.media;
   const puedeReclasificar = esAdmin && onCambiarPrioridad && (solicitud.estado === 'pendiente' || activa);
 
+  // La evidencia es opcional; si no hay fotos, la observación es obligatoria.
+  const puedeCompletar = fotosEvidencia.length > 0 || observacionCierre.trim().length > 0;
+  const cancelarCompletar = () => {
+    setMostrarCompletar(false);
+    setFotosEvidencia([]);
+    setObservacionCierre('');
+  };
+
   const handleCompletar = async () => {
-    if (completando || fotosEvidencia.length === 0) return;
+    if (completando || !puedeCompletar) return;
     setCompletando(true);
     try {
       const form = new FormData();
       fotosEvidencia.forEach((f) => form.append('imagenes', f));
+      if (observacionCierre.trim()) form.append('observacion', observacionCierre.trim());
       await onCompletar(solicitud.id, form);
-      setMostrarCompletar(false);
-      setFotosEvidencia([]);
+      cancelarCompletar();
     } catch {
       setCompletando(false);
     }
@@ -375,6 +385,13 @@ export default function SolicitudCard({
               </a>
             ))}
           </div>
+        </div>
+      )}
+
+      {solicitud.comentario_cierre && (
+        <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg px-3 py-2">
+          <p className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wide mb-0.5">Observación de cierre</p>
+          <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">{solicitud.comentario_cierre}</p>
         </div>
       )}
 
@@ -844,26 +861,38 @@ export default function SolicitudCard({
           )}
 
           {mostrarCompletar && (
-            <div className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-              <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-                <Camera size={14} />
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  multiple
-                  onChange={(e) => setFotosEvidencia(Array.from(e.target.files).slice(0, 6))}
-                  className="text-xs"
+            <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              <p className="text-sm font-semibold text-slate-700">Marcar como completada</p>
+              <SelectorFotos fotos={fotosEvidencia} onChange={setFotosEvidencia} max={5} />
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Observación{' '}
+                  <span className={`font-normal ${fotosEvidencia.length === 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                    {fotosEvidencia.length === 0 ? '(obligatoria si no subes fotos)' : '(opcional)'}
+                  </span>
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  value={observacionCierre}
+                  onChange={(e) => setObservacionCierre(e.target.value)}
+                  placeholder="¿Qué se hizo? (ej. se cambió el contacto y se probó que funciona)"
+                  className="w-full text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white resize-y"
                 />
-              </label>
-              <button
-                onClick={handleCompletar}
-                disabled={completando || fotosEvidencia.length === 0}
-                className="text-sm px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium disabled:opacity-50"
-              >
-                {completando ? 'Guardando…' : 'Confirmar'}
-              </button>
-              <button onClick={() => { setMostrarCompletar(false); setFotosEvidencia([]); }} className="text-sm text-slate-400">Cancelar</button>
-              {fotosEvidencia.length === 0 && <span className="text-[11px] text-slate-400 w-full">Adjunta al menos 1 foto de evidencia.</span>}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={handleCompletar}
+                  disabled={completando || !puedeCompletar}
+                  className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium disabled:opacity-50"
+                >
+                  <Check size={14} /> {completando ? 'Guardando…' : 'Confirmar'}
+                </button>
+                <button onClick={cancelarCompletar} className="text-sm text-slate-400">Cancelar</button>
+                {!puedeCompletar && (
+                  <span className="text-[11px] text-slate-500">Sube al menos una foto o escribe una observación.</span>
+                )}
+              </div>
             </div>
           )}
         </div>

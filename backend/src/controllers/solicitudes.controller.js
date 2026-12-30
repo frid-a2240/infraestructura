@@ -466,18 +466,25 @@ export async function reanudar(req, res) {
 export async function completar(req, res) {
   const { id } = req.params;
   const archivos = req.files || [];
-  if (archivos.length === 0) {
-    return res.status(400).json({ detail: 'Adjunta al menos una foto como evidencia de que se atendió la solicitud' });
+  const observacion = (req.body.observacion || '').trim();
+  // La evidencia es opcional, pero si no hay fotos debe quedar escrito qué se hizo.
+  if (archivos.length === 0 && !observacion) {
+    return res.status(400).json({ detail: 'Sube una foto de evidencia o escribe una observación' });
+  }
+  if (observacion.length > 1000) {
+    borrarSubidos(archivos);
+    return res.status(400).json({ detail: 'La observación no puede pasar de 1000 caracteres' });
   }
 
   // Las solicitudes de colaboradores o visitantes quedan esperando que quien la pidió confirme
   // si quedó conforme; las actividades de administración se cierran directo.
   const { rows } = await pool.query(
     `UPDATE solicitudes SET completada = true, fecha_completada = now(),
-            conformidad = CASE WHEN origen = 'solicitud' THEN 'pendiente' END, fecha_conformidad = NULL
+            conformidad = CASE WHEN origen = 'solicitud' THEN 'pendiente' END, fecha_conformidad = NULL,
+            comentario_cierre = $2
      WHERE id = $1 AND estado = 'aprobada' AND completada = false AND pausada = false
      RETURNING *`,
-    [id]
+    [id, observacion || null]
   );
   if (rows.length === 0) {
     borrarSubidos(archivos);

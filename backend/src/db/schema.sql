@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS solicitudes (
   responsable_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
   origen VARCHAR(20) NOT NULL DEFAULT 'solicitud' CONSTRAINT solicitudes_origen_check CHECK (origen IN ('solicitud', 'admin', 'notion')),
   conformidad VARCHAR(15) CONSTRAINT solicitudes_conformidad_check CHECK (conformidad IS NULL OR conformidad IN ('pendiente', 'conforme')),
-  fecha_conformidad TIMESTAMPTZ
+  fecha_conformidad TIMESTAMPTZ,
+  comentario_cierre TEXT
 );
 
 CREATE TABLE IF NOT EXISTS solicitud_inconformidades (
